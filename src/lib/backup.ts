@@ -96,7 +96,8 @@ export function exportInvoicesCSV(invoices: Invoice[]): string {
     'prix_achat',
     'benefice',
     'articles_json',
-    'photo_url'
+    'photo_url',
+    'note_pourcentage'
   ];
 
   const rows = invoices.map((inv) => {
@@ -135,7 +136,8 @@ export function exportInvoicesCSV(invoices: Invoice[]): string {
       prixAchat,
       benefice,
       JSON.stringify(items),
-      inv.photoUrl || ''
+      inv.photoUrl || '',
+      inv.adminNote || ''
     ]
       .map(escapeCsvField)
       .join(',');
@@ -157,12 +159,18 @@ function normalizeInvoice(raw: any, index: number): Invoice | null {
   const rawItems = Array.isArray(raw.items) ? raw.items : [];
   const items: OrderItem[] = rawItems
     .filter((it: any) => it && typeof it === 'object')
-    .map((it: any, idx: number) => ({
-      id: typeof it.id === 'string' && it.id.trim() ? it.id : `item-${Date.now()}-${index}-${idx}`,
-      name: String(it.name || 'Article'),
-      qty: Math.max(1, Number(it.qty) || 1),
-      price: Math.max(0, Number(it.price) || 0)
-    }));
+    .map((it: any, idx: number) => {
+      const normalizedItem: OrderItem = {
+        id: typeof it.id === 'string' && it.id.trim() ? it.id : `item-${Date.now()}-${index}-${idx}`,
+        name: String(it.name || 'Article'),
+        qty: Math.max(1, Number(it.qty) || 1),
+        price: Math.max(0, Number(it.price) || 0)
+      };
+      if (it.purchasePrice !== undefined && it.purchasePrice !== '' && !Number.isNaN(Number(it.purchasePrice))) {
+        normalizedItem.purchasePrice = Math.max(0, Number(it.purchasePrice));
+      }
+      return normalizedItem;
+    });
 
   const status: OrderStatus = VALID_STATUSES.includes(raw.status) ? raw.status : 'En préparation';
   const treatedBy: UserRole = VALID_ROLES.includes(raw.treatedBy) ? raw.treatedBy : 'Employeur';
@@ -194,6 +202,9 @@ function normalizeInvoice(raw: any, index: number): Invoice | null {
   if (typeof raw.photoUrl === 'string' && raw.photoUrl.trim()) {
     normalized.photoUrl = raw.photoUrl;
   }
+  if (typeof raw.adminNote === 'string' && raw.adminNote.trim()) {
+    normalized.adminNote = raw.adminNote;
+  }
 
   return normalized;
 }
@@ -214,6 +225,14 @@ function normalizeEmployee(raw: any, index: number): Employee | null {
 
   if (typeof raw.password === 'string' && raw.password) {
     emp.password = raw.password;
+  }
+  if (raw.permissions && typeof raw.permissions === 'object') {
+    emp.permissions = {
+      accessSettings: Boolean(raw.permissions.accessSettings),
+      allowResetApp: Boolean(raw.permissions.allowResetApp),
+      editInvoicesAndNotes: Boolean(raw.permissions.editInvoicesAndNotes),
+      viewInvoiceNotes: Boolean(raw.permissions.viewInvoiceNotes)
+    };
   }
   return emp;
 }
@@ -419,6 +438,7 @@ export async function parseBackupFile(file: File): Promise<AppBackupData> {
         totalEncaisse: getCol(row, 'prix_vente_encaisse') || getCol(row, 'totalencaisse'),
         prixAchat: getCol(row, 'prix_achat') || getCol(row, 'prixachat'),
         photoUrl: getCol(row, 'photo_url') || getCol(row, 'photourl'),
+        adminNote: getCol(row, 'note_pourcentage') || getCol(row, 'adminnote'),
         items: parsedItems
       },
       i

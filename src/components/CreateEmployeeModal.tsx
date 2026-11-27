@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { X, User, Phone, Briefcase, ToggleLeft, ShieldCheck, Lock } from 'lucide-react';
-import { Employee } from '../types';
+import { X, User, Phone, Briefcase, ToggleLeft, ShieldCheck, Lock, CheckSquare } from 'lucide-react';
+import { Employee, EmployeePermissions } from '../types';
 
 interface CreateEmployeeModalProps {
   isOpen: boolean;
@@ -8,15 +8,49 @@ interface CreateEmployeeModalProps {
   onSubmit: (employeeData: Omit<Employee, 'id' | 'createdAt'>) => void;
 }
 
+const DEFAULT_PERMISSIONS: EmployeePermissions = {
+  accessSettings: false,
+  allowResetApp: false,
+  editInvoicesAndNotes: false,
+  viewInvoiceNotes: false
+};
+
+const PERMISSION_ITEMS: { key: keyof EmployeePermissions; label: string }[] = [
+  { key: 'accessSettings', label: 'Autoriser la page Paramètres' },
+  { key: 'allowResetApp', label: 'Autoriser la réinitialisation de l’app' },
+  { key: 'editInvoicesAndNotes', label: 'Autoriser les modifications des factures et notes des factures' },
+  { key: 'viewInvoiceNotes', label: 'Autoriser à voir les notes des factures' }
+];
+
 export default function CreateEmployeeModal({ isOpen, onClose, onSubmit }: CreateEmployeeModalProps) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [role, setRole] = useState('Vendeur');
   const [status, setStatus] = useState<'Actif' | 'Inactif'>('Actif');
   const [password, setPassword] = useState('');
+  const [permissions, setPermissions] = useState<EmployeePermissions>(DEFAULT_PERMISSIONS);
   const [error, setError] = useState('');
 
   if (!isOpen) return null;
+
+  const allSelected = PERMISSION_ITEMS.every((item) => Boolean(permissions[item.key]));
+
+  const toggleSelectAll = () => {
+    const nextValue = !allSelected;
+    setPermissions({
+      accessSettings: nextValue,
+      allowResetApp: nextValue,
+      editInvoicesAndNotes: nextValue,
+      viewInvoiceNotes: nextValue
+    });
+  };
+
+  const togglePermission = (key: keyof EmployeePermissions) => {
+    setPermissions((prev) => ({
+      ...prev,
+      [key]: !prev[key]
+    }));
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,7 +74,8 @@ export default function CreateEmployeeModal({ isOpen, onClose, onSubmit }: Creat
       phone: phone.trim(),
       role,
       status,
-      password: password.trim()
+      password: password.trim(),
+      permissions
     });
 
     // Reset Form
@@ -49,6 +84,7 @@ export default function CreateEmployeeModal({ isOpen, onClose, onSubmit }: Creat
     setRole('Vendeur');
     setStatus('Actif');
     setPassword('');
+    setPermissions(DEFAULT_PERMISSIONS);
     onClose();
   };
 
@@ -61,7 +97,7 @@ export default function CreateEmployeeModal({ isOpen, onClose, onSubmit }: Creat
       />
 
       <div className="flex min-h-[100dvh] items-center justify-center p-4">
-        <div className="relative w-full max-w-md transform rounded-2xl bg-white p-6 shadow-2xl transition-all border border-zinc-150 animate-scaleIn">
+        <div className="relative w-full max-w-md max-h-[90dvh] overflow-y-auto transform rounded-2xl bg-white p-6 shadow-2xl transition-all border border-zinc-150 animate-scaleIn">
           
           {/* Header Row */}
           <div className="flex items-center justify-between border-b border-zinc-100 pb-3 mb-4">
@@ -164,6 +200,7 @@ export default function CreateEmployeeModal({ isOpen, onClose, onSubmit }: Creat
                     <option value="Vendeur">Vendeur</option>
                     <option value="Livreur">Livreur</option>
                     <option value="Préparateur">Préparateur</option>
+                    <option value="Directeur">Directeur</option>
                     <option value="Manager & Gestion">Manager & Gestion</option>
                   </select>
                 </div>
@@ -187,6 +224,61 @@ export default function CreateEmployeeModal({ isOpen, onClose, onSubmit }: Creat
                 </div>
               </div>
 
+            </div>
+
+            {/* Page autorisée checklist */}
+            <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 p-3 space-y-2.5">
+              <div className="flex items-center justify-between border-b border-zinc-200/80 pb-2">
+                <div className="flex items-center space-x-1.5">
+                  <CheckSquare className="w-3.5 h-3.5 text-[#171b34]" />
+                  <span className="text-[11px] font-black text-zinc-700 uppercase tracking-wider">
+                    Page autorisée
+                  </span>
+                </div>
+                <label className="flex items-center space-x-1.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={allSelected}
+                    onChange={toggleSelectAll}
+                    className="w-4 h-4 rounded-sm border-zinc-300 text-[#171b34] accent-[#171b34] cursor-pointer"
+                  />
+                  <span className="text-[10px] font-bold text-[#171b34] uppercase tracking-wider">
+                    Tout sélectionner
+                  </span>
+                </label>
+              </div>
+
+              <div className="space-y-1.5">
+                {PERMISSION_ITEMS.map((item) => {
+                  const checked = Boolean(permissions[item.key]);
+                  return (
+                    <label
+                      key={item.key}
+                      className={`flex items-start space-x-2.5 p-2 rounded-lg border transition cursor-pointer select-none ${
+                        checked
+                          ? 'bg-white border-[#171b34]/30 shadow-2xs'
+                          : 'bg-white/60 border-zinc-200/70 hover:bg-white'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => togglePermission(item.key)}
+                        className="mt-0.5 w-4 h-4 rounded-sm border-zinc-300 text-[#171b34] accent-[#171b34] shrink-0 cursor-pointer"
+                      />
+                      <span className="text-[11px] font-semibold text-zinc-700 leading-snug">
+                        {item.label}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+
+              {allSelected && (
+                <p className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5">
+                  👑 Toutes les autorisations sont activées : accès complet identique à l’admin PrinceEcom.
+                </p>
+              )}
             </div>
 
             {/* Information Tips */}

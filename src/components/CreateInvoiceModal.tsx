@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useRef } from 'react';
-import { X, Plus, Trash2, ShoppingBag, Camera } from 'lucide-react';
+import { X, Plus, Trash2, ShoppingBag, Camera, Image as ImageIcon } from 'lucide-react';
 import { Invoice, OrderItem, UserRole } from '../types';
 import { formatDZD, compressImageFile } from '../utils';
 import PhotoModal from './PhotoModal';
@@ -24,7 +24,9 @@ export default function CreateInvoiceModal({ isOpen, onClose, onSubmit, currentR
   const [manualInvoiceNumber, setManualInvoiceNumber] = useState('');
   const [photoUrl, setPhotoUrl] = useState<string>('');
   const [isPhotoPreviewOpen, setIsPhotoPreviewOpen] = useState(false);
+  const [photoMenuOpen, setPhotoMenuOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
   
   // Custom items list representation
   const [items, setItems] = useState<Omit<OrderItem, 'id'>[]>([
@@ -134,7 +136,7 @@ export default function CreateInvoiceModal({ isOpen, onClose, onSubmit, currentR
           </div>
           
           <div className="flex items-center space-x-2">
-            {/* Hidden Camera Input */}
+            {/* Hidden Camera & Gallery Inputs */}
             <input
               type="file"
               accept="image/*"
@@ -143,19 +145,60 @@ export default function CreateInvoiceModal({ isOpen, onClose, onSubmit, currentR
               onChange={handlePhotoCapture}
               className="hidden"
             />
-            {/* Very Small Camera Button */}
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              title={photoUrl ? "Changer la photo de la facture" : "Prendre / ajouter une photo de la facture"}
-              className={`p-1.5 rounded-lg border transition cursor-pointer flex items-center justify-center ${
-                photoUrl 
-                  ? 'bg-amber-500 text-white border-amber-600 shadow-xs' 
-                  : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:text-amber-600 dark:hover:text-amber-400'
-              }`}
-            >
-              <Camera className="w-4 h-4" />
-            </button>
+            <input
+              type="file"
+              accept="image/*"
+              ref={galleryInputRef}
+              onChange={handlePhotoCapture}
+              className="hidden"
+            />
+            {/* Very Small Camera Button with Camera / Gallery Menu */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setPhotoMenuOpen(!photoMenuOpen)}
+                title={photoUrl ? "Changer la photo de la facture" : "Prendre / importer une photo de la facture"}
+                className={`p-1.5 rounded-lg border transition cursor-pointer flex items-center justify-center ${
+                  photoUrl 
+                    ? 'bg-amber-500 text-white border-amber-600 shadow-xs' 
+                    : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:text-amber-600 dark:hover:text-amber-400'
+                }`}
+              >
+                <Camera className="w-4 h-4" />
+              </button>
+
+              {photoMenuOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setPhotoMenuOpen(false)} />
+                  <div className="absolute top-full right-0 mt-1.5 w-48 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 shadow-xl overflow-hidden z-50">
+                    <div className="p-1 space-y-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPhotoMenuOpen(false);
+                          fileInputRef.current?.click();
+                        }}
+                        className="w-full flex items-center space-x-2 px-2.5 py-2 text-xs rounded text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition text-left cursor-pointer font-medium"
+                      >
+                        <Camera className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                        <span>Prendre une photo</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPhotoMenuOpen(false);
+                          galleryInputRef.current?.click();
+                        }}
+                        className="w-full flex items-center space-x-2 px-2.5 py-2 text-xs rounded text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition text-left cursor-pointer font-medium"
+                      >
+                        <ImageIcon className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                        <span>Importer de la galerie</span>
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
 
             <button 
               type="button"
@@ -211,9 +254,17 @@ export default function CreateInvoiceModal({ isOpen, onClose, onSubmit, currentR
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   className="p-1 text-zinc-400 hover:text-amber-600 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-                  title="Reprendre la photo"
+                  title="Reprendre la photo (Caméra)"
                 >
                   <Camera className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => galleryInputRef.current?.click()}
+                  className="p-1 text-zinc-400 hover:text-blue-600 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
+                  title="Importer depuis la galerie"
+                >
+                  <ImageIcon className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"

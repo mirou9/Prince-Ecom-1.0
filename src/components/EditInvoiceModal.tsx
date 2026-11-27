@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Plus, Trash2, Pencil, ShoppingBag, Camera } from 'lucide-react';
+import { X, Plus, Trash2, Pencil, ShoppingBag, Camera, Image as ImageIcon } from 'lucide-react';
 import { Invoice, OrderItem } from '../types';
 import { formatDZD, compressImageFile } from '../utils';
 import PhotoModal from './PhotoModal';
@@ -24,13 +24,14 @@ export default function EditInvoiceModal({ isOpen, onClose, invoice, onConfirm }
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [photoUrl, setPhotoUrl] = useState<string>('');
   const [isPhotoPreviewOpen, setIsPhotoPreviewOpen] = useState(false);
+  const [photoMenuOpen, setPhotoMenuOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
   
   // Custom items list representation
-  const [items, setItems] = useState<{ id?: string; name: string; qty: number; price: number }[]>([
-    { name: '', qty: 1, price: 0 }
+  const [items, setItems] = useState<{ id?: string; name: string; qty: number; price: number; purchasePrice?: number | '' }[]>([
+    { name: '', qty: 1, price: 0, purchasePrice: '' }
   ]);
-  const [prixAchat, setPrixAchat] = useState<number | ''>('');
   const [totalEncaisse, setTotalEncaisse] = useState<number | ''>('');
   const [hasModifiedArticles, setHasModifiedArticles] = useState(false);
   const [totalEncaisseManuallyEdited, setTotalEncaisseManuallyEdited] = useState(false);
@@ -42,21 +43,29 @@ export default function EditInvoiceModal({ isOpen, onClose, invoice, onConfirm }
       setClientAddress(invoice.clientAddress || '');
       setDiscount(invoice.discount || 0);
       setInvoiceNumber(invoice.invoiceNumber || '');
-      setPrixAchat(typeof invoice.prixAchat === 'number' ? invoice.prixAchat : '');
       setTotalEncaisse(typeof invoice.totalEncaisse === 'number' ? invoice.totalEncaisse : '');
       setPhotoUrl(invoice.photoUrl || '');
       setHasModifiedArticles(false);
       setTotalEncaisseManuallyEdited(false);
 
       if (invoice.items && invoice.items.length > 0) {
-        setItems(invoice.items.map(it => ({ 
-          id: it.id, 
-          name: it.name, 
-          qty: Number(it.qty) || 1, 
-          price: Number(it.price) || 0 
-        })));
+        const hasAnyItemPurchase = invoice.items.some(it => typeof it.purchasePrice === 'number');
+        setItems(invoice.items.map(it => {
+          let initialPurchase: number | '' = typeof it.purchasePrice === 'number' ? it.purchasePrice : '';
+          if (initialPurchase === '' && !hasAnyItemPurchase && invoice.items.length === 1 && typeof invoice.prixAchat === 'number' && invoice.prixAchat > 0) {
+            const unitVal = invoice.prixAchat / Math.max(1, Number(it.qty) || 1);
+            initialPurchase = Number.isInteger(unitVal) ? unitVal : Number(unitVal.toFixed(2));
+          }
+          return {
+            id: it.id,
+            name: it.name,
+            qty: Number(it.qty) || 1,
+            price: Number(it.price) || 0,
+            purchasePrice: initialPurchase
+          };
+        }));
       } else {
-        setItems([{ name: '', qty: 1, price: 0 }]);
+        setItems([{ name: '', qty: 1, price: 0, purchasePrice: '' }]);
       }
     }
   }, [isOpen, invoice]);
@@ -77,6 +86,14 @@ export default function EditInvoiceModal({ isOpen, onClose, invoice, onConfirm }
   const totalArticlesQty = items.reduce((sum, item) => sum + (Number(item.qty) || 0), 0);
   const totalDZD = items.reduce((sum, item) => sum + ((Number(item.price) || 0) * (Number(item.qty) || 1)), 0);
   const computedNetTotal = Math.max(0, totalDZD - (Number(discount) || 0));
+  const hasPerItemPurchase = items.some((item) => item.purchasePrice !== '' && item.purchasePrice !== undefined);
+  const computedItemsPrixAchat = items.reduce(
+    (sum, item) => sum + ((Number(item.purchasePrice) || 0) * Math.max(1, Number(item.qty) || 1)),
+    0
+  );
+  const effectivePrixAchat = hasPerItemPurchase
+    ? computedItemsPrixAchat
+    : (typeof invoice?.prixAchat === 'number' ? invoice.prixAchat : 0);
 
   useEffect(() => {
     if (hasModifiedArticles && !totalEncaisseManuallyEdited) {
@@ -86,7 +103,7 @@ export default function EditInvoiceModal({ isOpen, onClose, invoice, onConfirm }
 
   const handleAddItem = () => {
     setHasModifiedArticles(true);
-    setItems([...items, { name: '', qty: 1, price: 0 }]);
+    setItems([...items, { name: '', qty: 1, price: 0, purchasePrice: '' }]);
   };
 
   const handleRemoveItem = (index: number) => {
@@ -95,13 +112,17 @@ export default function EditInvoiceModal({ isOpen, onClose, invoice, onConfirm }
     setItems(items.filter((_, i) => i !== index));
   };
 
-  const handleItemChange = (index: number, field: 'name' | 'qty' | 'price', value: string | number) => {
-    setHasModifiedArticles(true);
+  const handleItemChange = (index: number, field: 'name' | 'qty' | 'price' | 'purchasePrice', value: string | number) => {
+    if (field !== 'purchasePrice') {
+      setHasModifiedArticles(true);
+    }
     const updated = [...items];
     if (field === 'qty') {
       updated[index].qty = Math.max(1, Number(value) || 1);
     } else if (field === 'price') {
       updated[index].price = Math.max(0, Number(value) || 0);
+    } else if (field === 'purchasePrice') {
+      updated[index].purchasePrice = value === '' ? '' : Math.max(0, Number(value));
     } else {
       updated[index].name = String(value);
     }
@@ -123,15 +144,28 @@ export default function EditInvoiceModal({ isOpen, onClose, invoice, onConfirm }
       return;
     }
 
-    const finalItems: OrderItem[] = filteredItems.map((item, idx) => ({
-      id: item.id || `item-${Date.now()}-${idx}`,
-      name: item.name.trim(),
-      qty: Math.max(1, Number(item.qty) || 1),
-      price: Math.max(0, Number(item.price) || 0)
-    }));
+    const finalItems: OrderItem[] = filteredItems.map((item, idx) => {
+      const built: OrderItem = {
+        id: item.id || `item-${Date.now()}-${idx}`,
+        name: item.name.trim(),
+        qty: Math.max(1, Number(item.qty) || 1),
+        price: Math.max(0, Number(item.price) || 0)
+      };
+      if (item.purchasePrice !== '' && item.purchasePrice !== undefined) {
+        built.purchasePrice = Math.max(0, Number(item.purchasePrice) || 0);
+      } else if (invoice.status === 'Payé' && hasPerItemPurchase) {
+        built.purchasePrice = 0;
+      }
+      return built;
+    });
 
     const finalItemsTotal = finalItems.reduce((sum, item) => sum + (item.qty * item.price), 0);
     const newNetTotal = Math.max(0, finalItemsTotal - (discount || 0));
+    const finalItemsPurchaseTotal = finalItems.reduce(
+      (sum, item) => sum + ((Number(item.purchasePrice) || 0) * item.qty),
+      0
+    );
+    const anyFinalItemPurchase = finalItems.some((it) => typeof it.purchasePrice === 'number');
 
     const updatedInvoice: Invoice = {
       ...invoice,
@@ -142,11 +176,11 @@ export default function EditInvoiceModal({ isOpen, onClose, invoice, onConfirm }
       items: finalItems,
       discount: discount,
       photoUrl: photoUrl || undefined,
-      // If the invoice is Payé or had totalEncaisse, update totalEncaisse with the new calculated total (or custom override)
+      // If the invoice is Payé or had totalEncaisse, update totalEncaisse and total prixAchat synced from sold items
       ...(invoice.status === 'Payé' || invoice.totalEncaisse !== undefined
         ? {
             totalEncaisse: totalEncaisse !== '' && Number(totalEncaisse) >= 0 ? Number(totalEncaisse) : newNetTotal,
-            prixAchat: prixAchat !== '' && Number(prixAchat) >= 0 ? Number(prixAchat) : (invoice.prixAchat || 0)
+            prixAchat: anyFinalItemPurchase ? finalItemsPurchaseTotal : (invoice.prixAchat || 0)
           }
         : {})
     };
@@ -184,7 +218,7 @@ export default function EditInvoiceModal({ isOpen, onClose, invoice, onConfirm }
           </div>
 
           <div className="flex items-center space-x-2">
-            {/* Hidden Camera Input */}
+            {/* Hidden Camera & Gallery Inputs */}
             <input
               type="file"
               accept="image/*"
@@ -193,19 +227,60 @@ export default function EditInvoiceModal({ isOpen, onClose, invoice, onConfirm }
               onChange={handlePhotoCapture}
               className="hidden"
             />
-            {/* Very Small Camera Button */}
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              title={photoUrl ? "Changer la photo de la facture" : "Prendre / ajouter une photo de la facture"}
-              className={`p-1.5 rounded-lg border transition cursor-pointer flex items-center justify-center ${
-                photoUrl 
-                  ? 'bg-amber-500 text-white border-amber-600 shadow-xs' 
-                  : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:text-amber-600 dark:hover:text-amber-400'
-              }`}
-            >
-              <Camera className="w-4 h-4" />
-            </button>
+            <input
+              type="file"
+              accept="image/*"
+              ref={galleryInputRef}
+              onChange={handlePhotoCapture}
+              className="hidden"
+            />
+            {/* Very Small Camera Button with Camera / Gallery Menu */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setPhotoMenuOpen(!photoMenuOpen)}
+                title={photoUrl ? "Changer la photo de la facture" : "Prendre / importer une photo de la facture"}
+                className={`p-1.5 rounded-lg border transition cursor-pointer flex items-center justify-center ${
+                  photoUrl 
+                    ? 'bg-amber-500 text-white border-amber-600 shadow-xs' 
+                    : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:text-amber-600 dark:hover:text-amber-400'
+                }`}
+              >
+                <Camera className="w-4 h-4" />
+              </button>
+
+              {photoMenuOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setPhotoMenuOpen(false)} />
+                  <div className="absolute top-full right-0 mt-1.5 w-48 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 shadow-xl overflow-hidden z-50">
+                    <div className="p-1 space-y-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPhotoMenuOpen(false);
+                          fileInputRef.current?.click();
+                        }}
+                        className="w-full flex items-center space-x-2 px-2.5 py-2 text-xs rounded text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition text-left cursor-pointer font-medium"
+                      >
+                        <Camera className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                        <span>Prendre une photo</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPhotoMenuOpen(false);
+                          galleryInputRef.current?.click();
+                        }}
+                        className="w-full flex items-center space-x-2 px-2.5 py-2 text-xs rounded text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition text-left cursor-pointer font-medium"
+                      >
+                        <ImageIcon className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                        <span>Importer de la galerie</span>
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
 
             <button 
               type="button"
@@ -261,9 +336,17 @@ export default function EditInvoiceModal({ isOpen, onClose, invoice, onConfirm }
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   className="p-1 text-zinc-400 hover:text-amber-600 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-                  title="Reprendre la photo"
+                  title="Reprendre la photo (Caméra)"
                 >
                   <Camera className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => galleryInputRef.current?.click()}
+                  className="p-1 text-zinc-400 hover:text-blue-600 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
+                  title="Importer depuis la galerie"
+                >
+                  <ImageIcon className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
@@ -458,7 +541,7 @@ export default function EditInvoiceModal({ isOpen, onClose, invoice, onConfirm }
             </div>
           </div>
 
-          {/* Section conditionnelle pour facture Payée : Prix de vente et Prix d'achat */}
+          {/* Section conditionnelle pour facture Payée : Prix de vente et Prix d'achat par article vendu */}
           {(invoice.status === 'Payé' || invoice.totalEncaisse !== undefined) && (
             <div className="border-t border-emerald-500/20 bg-emerald-500/5 dark:bg-emerald-950/20 p-4 rounded-xl space-y-3 mt-2">
               <div className="flex items-center justify-between text-xs font-bold text-emerald-800 dark:text-emerald-300">
@@ -466,12 +549,13 @@ export default function EditInvoiceModal({ isOpen, onClose, invoice, onConfirm }
                 <span className="text-[10px] bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded font-mono">
                   Bénéfice : {formatDZD(
                     (totalEncaisse !== '' && Number(totalEncaisse) >= 0 ? Number(totalEncaisse) : computedNetTotal) - 
-                    (prixAchat !== '' && Number(prixAchat) >= 0 ? Number(prixAchat) : 0)
+                    effectivePrixAchat
                   )}
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-3">
+                {/* Prix de vente total encaissé */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
@@ -504,21 +588,62 @@ export default function EditInvoiceModal({ isOpen, onClose, invoice, onConfirm }
                   </p>
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
-                    Prix d'achat total (DA)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={prixAchat !== '' ? prixAchat : ''}
-                    onChange={(e) => setPrixAchat(e.target.value === '' ? '' : Math.max(0, Number(e.target.value)))}
-                    placeholder="0"
-                    className="w-full px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 text-sm font-mono text-right focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                  />
-                  <p className="text-[10px] text-zinc-400 mt-0.5">
-                    Coût de revient pour le calcul du bénéfice net
-                  </p>
+                {/* Prix d'achat par article vendu */}
+                <div className="space-y-2 pt-2 border-t border-emerald-500/15">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
+                      Prix d'achat par article vendu (DA)
+                    </label>
+                    <span className="text-[11px] font-black font-mono text-blue-600 dark:text-blue-400">
+                      Total achat : {formatDZD(effectivePrixAchat)}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    {items.map((item, idx) => {
+                      const qty = Math.max(1, Number(item.qty) || 1);
+                      const unitPurchase = Math.max(0, Number(item.purchasePrice) || 0);
+                      return (
+                        <div
+                          key={item.id || idx}
+                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate">
+                              {item.name || `Article #${idx + 1}`}
+                            </p>
+                            <p className="text-[10px] text-zinc-400 font-mono">
+                              Qté: {qty} • Vente: {formatDZD(item.price)}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <div className="relative w-36">
+                              <input
+                                type="number"
+                                min={0}
+                                step="any"
+                                value={item.purchasePrice !== undefined && item.purchasePrice !== '' ? item.purchasePrice : ''}
+                                onChange={(e) => handleItemChange(idx, 'purchasePrice', e.target.value)}
+                                placeholder="0"
+                                className="w-full pl-2.5 pr-12 py-1 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs font-mono font-bold text-right focus:outline-none focus:ring-1 focus:ring-blue-500"
+                              />
+                              <span className="absolute right-2 top-1 text-[9.5px] font-bold text-zinc-400">DA / u</span>
+                            </div>
+                            <span className="text-[11px] font-mono font-bold text-blue-600 dark:text-blue-400 min-w-[75px] text-right">
+                              {formatDZD(unitPurchase * qty)}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {!hasPerItemPurchase && items.length > 1 && typeof invoice.prixAchat === 'number' && invoice.prixAchat > 0 && (
+                    <p className="text-[10px] text-amber-600 dark:text-amber-400">
+                      Ancien total d'achat enregistré : {formatDZD(invoice.prixAchat)} — saisissez les montants par article pour le mettre à jour.
+                    </p>
+                  )}
                 </div>
               </div>
             </div>

@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
-import { Phone, MapPin, Package, Calendar, User, ChevronDown, ChevronUp, Truck, DollarSign, Award, Pencil, FileText } from 'lucide-react';
+import React, { useState, useRef } from 'react';
+import { Phone, MapPin, Package, Calendar, User, ChevronDown, ChevronUp, Truck, DollarSign, Award, Pencil, FileText, Camera, Image as ImageIcon, StickyNote, Check, X } from 'lucide-react';
 import { Invoice, OrderStatus, STATUS_COLORS, UserRole } from '../types';
-import { formatDZD } from '../utils';
+import { formatDZD, compressImageFile } from '../utils';
 import PhotoModal from './PhotoModal';
 
 interface InvoiceCardProps {
@@ -14,15 +14,36 @@ interface InvoiceCardProps {
   invoice: Invoice;
   onStatusChange: (id: string, newStatus: OrderStatus) => void;
   onEditInvoice?: (invoice: Invoice) => void;
+  onUpdatePhoto?: (id: string, photoUrl: string) => void;
+  onUpdateAdminNote?: (id: string, adminNote: string) => void;
   // To show role info if relevant or audit trail
   currentRole?: UserRole;
+  canEditInvoicesAndNotes?: boolean;
+  canViewInvoiceNotes?: boolean;
   isPayPage?: boolean;
 }
 
-function InvoiceCard({ invoice, onStatusChange, onEditInvoice, currentRole, isPayPage = false }: InvoiceCardProps) {
+function InvoiceCard({
+  invoice,
+  onStatusChange,
+  onEditInvoice,
+  onUpdatePhoto,
+  onUpdateAdminNote,
+  currentRole,
+  canEditInvoicesAndNotes,
+  canViewInvoiceNotes,
+  isPayPage = false
+}: InvoiceCardProps) {
+  const allowEditInvoicesAndNotes = canEditInvoicesAndNotes ?? (currentRole === 'Employeur');
+  const allowViewInvoiceNotes = canViewInvoiceNotes ?? (currentRole === 'Employeur');
   const [isExpanded, setIsExpanded] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [cameraMenuOpen, setCameraMenuOpen] = useState(false);
   const [isPhotoOpen, setIsPhotoOpen] = useState(false);
+  const [isNoteEditing, setIsNoteEditing] = useState(false);
+  const [noteDraft, setNoteDraft] = useState(invoice.adminNote || '');
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
 
   const totalArticlesQty = (invoice.items || []).reduce((sum, item) => sum + (Number(item.qty) || 0), 0);
   const itemsTotal = (invoice.items || []).reduce((sum, item) => sum + ((Number(item.price) || 0) * (Number(item.qty) || 1)), 0);
@@ -52,12 +73,26 @@ function InvoiceCard({ invoice, onStatusChange, onEditInvoice, currentRole, isPa
     setDropdownOpen(false);
   };
 
+  const handlePhotoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !onUpdatePhoto) return;
+    try {
+      const compressed = await compressImageFile(file);
+      onUpdatePhoto(invoice.id, compressed);
+    } catch (err) {
+      console.error('Erreur compression image:', err);
+    } finally {
+      e.target.value = '';
+      setCameraMenuOpen(false);
+    }
+  };
+
   const activeColors = STATUS_COLORS[invoice.status];
 
   return (
     <div 
       id={`invoice-${invoice.id}`}
-      className={`bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-3.5 shadow-xs hover:shadow-xs hover:border-zinc-300 dark:hover:border-zinc-750 transition duration-150 flex flex-col space-y-2.5 relative ${dropdownOpen ? 'z-50' : ''}`}
+      className={`bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-3.5 shadow-xs hover:shadow-xs hover:border-zinc-300 dark:hover:border-zinc-750 transition duration-150 flex flex-col space-y-2.5 relative ${dropdownOpen || cameraMenuOpen ? 'z-50' : ''}`}
     >
       {/* Top Header Row */}
       <div className="flex items-center justify-between gap-2 border-b border-zinc-100 dark:border-zinc-805 pb-2">
@@ -84,7 +119,24 @@ function InvoiceCard({ invoice, onStatusChange, onEditInvoice, currentRole, isPa
         </div>
 
         {/* Custom Pinned Dropdown Status Button Selector */}
-        <div className={`relative shrink-0 flex items-center gap-1.5 ${dropdownOpen ? 'z-50' : 'z-20'}`}>
+        <div className={`relative shrink-0 flex items-center gap-1.5 ${dropdownOpen || cameraMenuOpen ? 'z-50' : 'z-20'}`}>
+          {/* Hidden Inputs for Camera & Gallery */}
+          <input
+            type="file"
+            accept="image/*"
+            capture="environment"
+            ref={cameraInputRef}
+            onChange={handlePhotoSelected}
+            className="hidden"
+          />
+          <input
+            type="file"
+            accept="image/*"
+            ref={galleryInputRef}
+            onChange={handlePhotoSelected}
+            className="hidden"
+          />
+
           {/* Petit icône facture qui ouvre la photo si enregistrée */}
           {invoice.photoUrl && (
             <button
@@ -100,12 +152,71 @@ function InvoiceCard({ invoice, onStatusChange, onEditInvoice, currentRole, isPa
             </button>
           )}
 
-          {/* Admin Edit Pencil Icon - Uniquement pour le compte admin (Employeur) */}
-          {currentRole === 'Employeur' && onEditInvoice && (
+          {/* Bouton Caméra (affiché pour tous les utilisateurs : Employeur et Employés) */}
+          {onUpdatePhoto && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setDropdownOpen(false);
+                  setCameraMenuOpen(!cameraMenuOpen);
+                }}
+                title={invoice.photoUrl ? "Modifier / importer la photo de la facture" : "Prendre / importer une photo de la facture"}
+                className={`p-1 rounded-lg transition cursor-pointer ${
+                  invoice.photoUrl
+                    ? 'text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/30'
+                    : 'text-zinc-400 hover:text-amber-500 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                }`}
+              >
+                <Camera className="w-3.5 h-3.5" />
+              </button>
+
+              {cameraMenuOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setCameraMenuOpen(false)} />
+                  <div className="absolute top-full right-0 mt-1.5 w-48 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-805 shadow-xl overflow-hidden z-50">
+                    <div className="p-1 space-y-0.5">
+                      <div className="text-[9px] uppercase tracking-wider font-semibold text-zinc-400 px-2 py-0.5">
+                        Photo facture
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setCameraMenuOpen(false);
+                          cameraInputRef.current?.click();
+                        }}
+                        className="w-full flex items-center space-x-2 px-2 py-1.5 text-[11px] rounded text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-900/60 transition text-left cursor-pointer font-medium"
+                      >
+                        <Camera className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                        <span>Prendre une photo</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setCameraMenuOpen(false);
+                          galleryInputRef.current?.click();
+                        }}
+                        className="w-full flex items-center space-x-2 px-2 py-1.5 text-[11px] rounded text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-900/60 transition text-left cursor-pointer font-medium"
+                      >
+                        <ImageIcon className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                        <span>Importer de la galerie</span>
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Edit Pencil Icon - Admin ou employé autorisé */}
+          {allowEditInvoicesAndNotes && onEditInvoice && (
             <button
               type="button"
               onClick={() => onEditInvoice(invoice)}
-              title="Modifier la facture (Admin)"
+              title="Modifier la facture"
               className="p-1 rounded-lg text-zinc-400 hover:text-amber-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
             >
               <Pencil className="w-3.5 h-3.5" />
@@ -229,29 +340,129 @@ function InvoiceCard({ invoice, onStatusChange, onEditInvoice, currentRole, isPa
 
       {/* Collapsible Order Items Container */}
       <div className="border-t border-zinc-100 dark:border-zinc-800 pt-2">
-        <button
-          type="button"
-          onClick={() => setIsExpanded(!isExpanded)}
-          className="w-full flex items-center justify-between text-[11px] font-semibold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition focus:outline-none py-0.5 cursor-pointer"
-        >
-          <div className="flex items-center space-x-1.5">
-            <Package className="w-3 h-3 text-zinc-400 shadow-3xs" />
-            <span>
+        <div className="w-full flex items-center justify-between gap-2 py-0.5">
+          <button
+            type="button"
+            onClick={() => setIsExpanded(!isExpanded)}
+            className="flex items-center space-x-1.5 text-[11px] font-semibold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition focus:outline-none cursor-pointer min-w-0"
+          >
+            <Package className="w-3 h-3 text-zinc-400 shadow-3xs shrink-0" />
+            <span className="truncate">
               {totalArticlesQty} article{totalArticlesQty > 1 ? 's' : ''} ({formatDZD(totalAmount)})
             </span>
+          </button>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {/* (note %) button right in front of Détails */}
+            {allowEditInvoicesAndNotes && onUpdateAdminNote && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setNoteDraft(invoice.adminNote || '');
+                  setIsNoteEditing((prev) => !prev);
+                }}
+                title="Note % (Pourcentage employés & transport)"
+                className={`flex items-center space-x-1 px-1.5 py-0.5 rounded text-[10px] font-bold transition cursor-pointer border ${
+                  invoice.adminNote
+                    ? 'bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-900/50 hover:bg-amber-100'
+                    : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:text-amber-600'
+                }`}
+              >
+                <StickyNote className="w-2.5 h-2.5" />
+                <span>note %</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setIsExpanded(!isExpanded)}
+              className="flex items-center space-x-0.5 text-[10px] font-semibold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition focus:outline-none cursor-pointer"
+            >
+              {isExpanded ? (
+                <>
+                  <span>Cacher</span>
+                  <ChevronUp className="w-3 h-3" />
+                </>
+              ) : (
+                <>
+                  <span>Détails</span>
+                  <ChevronDown className="w-3 h-3" />
+                </>
+              )}
+            </button>
           </div>
-          {isExpanded ? (
-            <div className="flex items-center space-x-0.5 text-[10px]">
-              <span>Cacher</span>
-              <ChevronUp className="w-3 h-3" />
+        </div>
+
+        {/* Saved (note %) preview when authorized to view notes */}
+        {allowViewInvoiceNotes && !isNoteEditing && invoice.adminNote && (
+          <div
+            onClick={() => {
+              if (!allowEditInvoicesAndNotes || !onUpdateAdminNote) return;
+              setNoteDraft(invoice.adminNote || '');
+              setIsNoteEditing(true);
+            }}
+            className={`mt-1.5 px-2.5 py-1.5 rounded-lg bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-900/40 text-[10.5px] text-amber-900 dark:text-amber-200 transition ${
+              allowEditInvoicesAndNotes && onUpdateAdminNote
+                ? 'cursor-pointer hover:bg-amber-50 dark:hover:bg-amber-950/30'
+                : ''
+            }`}
+            title={allowEditInvoicesAndNotes ? "Cliquer pour modifier la note %" : "Note %"}
+          >
+            <div className="flex items-center justify-between gap-1.5 mb-0.5">
+              <span className="font-black uppercase tracking-wider text-[9px] text-amber-700 dark:text-amber-400">
+                note %
+              </span>
+              {allowEditInvoicesAndNotes && <Pencil className="w-2.5 h-2.5 text-amber-600/70" />}
             </div>
-          ) : (
-            <div className="flex items-center space-x-0.5 text-[10px]">
-              <span>Détails</span>
-              <ChevronDown className="w-3 h-3" />
+            <p className="whitespace-pre-wrap leading-snug font-medium">{invoice.adminNote}</p>
+          </div>
+        )}
+
+        {/* Inline editor for (note %) */}
+        {allowEditInvoicesAndNotes && isNoteEditing && onUpdateAdminNote && (
+          <div className="mt-1.5 p-2 rounded-lg bg-zinc-50 dark:bg-zinc-950/50 border border-amber-300 dark:border-amber-800/60 space-y-2 animate-fadeIn">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                note % (Employés & Transport)
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsNoteEditing(false)}
+                className="text-zinc-400 hover:text-zinc-600 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
-          )}
-        </button>
+            <textarea
+              rows={2}
+              value={noteDraft}
+              onChange={(e) => setNoteDraft(e.target.value)}
+              placeholder="Ex: Employé 10% (500 DA), Transport 400 DA..."
+              className="w-full px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-[11px] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-amber-500 resize-none"
+            />
+            <div className="flex items-center justify-end gap-1.5">
+              <button
+                type="button"
+                onClick={() => setIsNoteEditing(false)}
+                className="px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 text-[10px] font-bold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer transition"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdateAdminNote(invoice.id, noteDraft);
+                  setIsNoteEditing(false);
+                }}
+                className="px-2.5 py-1 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-black flex items-center gap-1 cursor-pointer transition"
+              >
+                <Check className="w-3 h-3" />
+                <span>Enregistrer</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {isExpanded && (
           <div className="mt-1 bg-zinc-50/40 dark:bg-zinc-950/25 p-2 rounded-lg border border-zinc-100 dark:border-zinc-805 divide-y divide-zinc-100/60 dark:divide-zinc-800/40">
@@ -261,6 +472,11 @@ function InvoiceCard({ invoice, onStatusChange, onEditInvoice, currentRole, isPa
                   <p className="font-semibold text-zinc-800 dark:text-zinc-200 truncate">{item.name}</p>
                   <p className="text-[10px] text-zinc-400 font-mono">
                     {item.qty} x {formatDZD(item.price)}
+                    {typeof item.purchasePrice === 'number' && item.purchasePrice > 0 && (
+                      <span className="ml-2 text-blue-600 dark:text-blue-400">
+                        • Achat: {formatDZD(item.purchasePrice)}/u ({formatDZD(item.purchasePrice * item.qty)})
+                      </span>
+                    )}
                   </p>
                 </div>
                 <span className="font-bold text-zinc-900 dark:text-zinc-200 font-mono shrink-0">

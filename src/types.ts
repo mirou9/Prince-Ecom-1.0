@@ -12,6 +12,7 @@ export interface OrderItem {
   name: string;
   qty: number;
   price: number; // in DZD
+  purchasePrice?: number; // in DZD (prix d'achat unitaire par article)
 }
 
 export interface Invoice {
@@ -36,6 +37,9 @@ export interface Invoice {
   
   // Photo de la facture / bon
   photoUrl?: string; // Image base64 ou URL de la facture
+
+  // Admin-only percentage / employee / transport note
+  adminNote?: string;
 
   // Tracking
   treatedBy: UserRole;
@@ -71,6 +75,13 @@ export const STATUS_COLORS: Record<OrderStatus, { bg: string; text: string; bord
   }
 };
 
+export interface EmployeePermissions {
+  accessSettings?: boolean;
+  allowResetApp?: boolean;
+  editInvoicesAndNotes?: boolean;
+  viewInvoiceNotes?: boolean;
+}
+
 export interface Employee {
   id: string;
   name: string;
@@ -78,6 +89,7 @@ export interface Employee {
   role: string;
   status: 'Actif' | 'Inactif';
   password?: string;
+  permissions?: EmployeePermissions;
   createdAt: string;
 }
 

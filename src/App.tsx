@@ -42,10 +42,25 @@ import {
   Download,
   Upload,
   FileJson,
-  FileSpreadsheet
+  FileSpreadsheet,
+  CheckSquare
 } from 'lucide-react';
 
-import { Invoice, OrderStatus, UserRole, Employee } from './types';
+import { Invoice, OrderItem, OrderStatus, UserRole, Employee, EmployeePermissions } from './types';
+
+const DEFAULT_EMPLOYEE_PERMISSIONS: EmployeePermissions = {
+  accessSettings: false,
+  allowResetApp: false,
+  editInvoicesAndNotes: false,
+  viewInvoiceNotes: false
+};
+
+const EMPLOYEE_PERMISSION_ITEMS: { key: keyof EmployeePermissions; label: string }[] = [
+  { key: 'accessSettings', label: 'Autoriser la page Paramètres' },
+  { key: 'allowResetApp', label: 'Autoriser la réinitialisation de l’app' },
+  { key: 'editInvoicesAndNotes', label: 'Autoriser les modifications des factures et notes des factures' },
+  { key: 'viewInvoiceNotes', label: 'Autoriser à voir les notes des factures' }
+];
 import { fuzzySearchInvoices, formatDZD } from './utils';
 
 import InvoiceCard from './components/InvoiceCard';
@@ -96,6 +111,8 @@ interface SettingsPaneProps {
   onUpdateEmployee: (updatedEmployee: Employee) => Promise<void> | void;
   onDeleteEmployee: (employeeId: string) => Promise<void> | void;
   onImportData: (data: AppBackupData, mode: 'merge' | 'replace') => Promise<void>;
+  canResetApp?: boolean;
+  currentEmployeePassword?: string;
 }
 
 function SettingsPane({
@@ -110,7 +127,9 @@ function SettingsPane({
   onClearAllData,
   onUpdateEmployee,
   onDeleteEmployee,
-  onImportData
+  onImportData,
+  canResetApp = true,
+  currentEmployeePassword
 }: SettingsPaneProps) {
   const [password, setPassword] = useState('');
   const [showPasswordInput, setShowPasswordInput] = useState(false);
@@ -122,6 +141,7 @@ function SettingsPane({
   const [editRole, setEditRole] = useState('Vendeur');
   const [editStatus, setEditStatus] = useState<'Actif' | 'Inactif'>('Actif');
   const [editPassword, setEditPassword] = useState('');
+  const [editPermissions, setEditPermissions] = useState<EmployeePermissions>(DEFAULT_EMPLOYEE_PERMISSIONS);
   const [showPassword, setShowPassword] = useState(false);
   const [confirmDeleteEmployee, setConfirmDeleteEmployee] = useState(false);
   const [modalError, setModalError] = useState('');
@@ -282,7 +302,8 @@ function SettingsPane({
       phone: editPhone.trim(),
       role: editRole,
       status: editStatus,
-      password: editPassword.trim()
+      password: editPassword.trim(),
+      permissions: editPermissions
     };
 
     await onUpdateEmployee(updatedEmployee);
@@ -310,69 +331,73 @@ function SettingsPane({
           <p className="text-xs text-zinc-300 mt-1">
             Gérez vos employés et consultez les statistiques de performance de Prince Ecom.
           </p>
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 mt-3">
-            {!showPasswordInput ? (
-              <button
-                type="button"
-                id="btn-clear-all-data-trigger"
-                onClick={() => {
-                  setShowPasswordInput(true);
-                  setPwdError('');
-                  setPassword('');
-                }}
-                className="px-2.5 py-1 bg-red-650 hover:bg-red-700 active:bg-red-800 text-[10px] font-black uppercase text-white rounded-lg transition tracking-wider flex items-center space-x-1 cursor-pointer shadow-sm border border-red-500/20"
-              >
-                <Trash2 className="w-3 h-3 text-red-100" />
-                <span>Effacer les données</span>
-              </button>
-            ) : (
-              <div className="flex flex-wrap items-center gap-2 bg-black/45 p-1.5 rounded-lg border border-red-500/35">
-                <input
-                  type="password"
-                  placeholder="Mot de passe"
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    setPwdError('');
-                  }}
-                  className="bg-[#171b34] text-white text-[10px] px-2 py-1 rounded border border-white/10 outline-none w-44 font-mono focus:border-[#f8ef1d]/50"
-                />
+          {canResetApp && (
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 mt-3">
+              {!showPasswordInput ? (
                 <button
                   type="button"
-                  id="btn-clear-all-data-confirm"
-                  onClick={async () => {
-                    if (password === 'PrinceEcom') {
-                      await onClearAllData();
-                      setNotes([]); // clears state notes
+                  id="btn-clear-all-data-trigger"
+                  onClick={() => {
+                    setShowPasswordInput(true);
+                    setPwdError('');
+                    setPassword('');
+                  }}
+                  className="px-2.5 py-1 bg-red-650 hover:bg-red-700 active:bg-red-800 text-[10px] font-black uppercase text-white rounded-lg transition tracking-wider flex items-center space-x-1 cursor-pointer shadow-sm border border-red-500/20"
+                >
+                  <Trash2 className="w-3 h-3 text-red-100" />
+                  <span>Effacer les données</span>
+                </button>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2 bg-black/45 p-1.5 rounded-lg border border-red-500/35">
+                  <input
+                    type="password"
+                    placeholder="Mot de passe"
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      setPwdError('');
+                    }}
+                    className="bg-[#171b34] text-white text-[10px] px-2 py-1 rounded border border-white/10 outline-none w-44 font-mono focus:border-[#f8ef1d]/50"
+                  />
+                  <button
+                    type="button"
+                    id="btn-clear-all-data-confirm"
+                    onClick={async () => {
+                      const isMasterPass = password === 'PrinceEcom';
+                      const isUserPass = Boolean(currentEmployeePassword) && password === currentEmployeePassword;
+                      if (isMasterPass || isUserPass) {
+                        await onClearAllData();
+                        setNotes([]); // clears state notes
+                        setShowPasswordInput(false);
+                        setPassword('');
+                        alert('Toutes les données de l\'application ont été effacées avec succès !');
+                      } else {
+                        setPwdError('Mot de passe incorrect !');
+                      }
+                    }}
+                    className="px-2 py-1 bg-[#f8ef1d] hover:bg-[#d8cf12] text-[#171b34] text-[9.5px] font-black rounded cursor-pointer transition uppercase"
+                  >
+                    Valider
+                  </button>
+                  <button
+                    type="button"
+                    id="btn-clear-all-data-cancel"
+                    onClick={() => {
                       setShowPasswordInput(false);
                       setPassword('');
-                      alert('Toutes les données de l\'application ont été effacées avec succès !');
-                    } else {
-                      setPwdError('Mot de passe incorrect !');
-                    }
-                  }}
-                  className="px-2 py-1 bg-[#f8ef1d] hover:bg-[#d8cf12] text-[#171b34] text-[9.5px] font-black rounded cursor-pointer transition uppercase"
-                >
-                  Valider
-                </button>
-                <button
-                  type="button"
-                  id="btn-clear-all-data-cancel"
-                  onClick={() => {
-                    setShowPasswordInput(false);
-                    setPassword('');
-                    setPwdError('');
-                  }}
-                  className="px-2 py-1 bg-white/15 hover:bg-white/25 text-white text-[9.5px] font-bold rounded cursor-pointer transition uppercase"
-                >
-                  Annuler
-                </button>
-                {pwdError && (
-                  <span className="text-[10px] text-red-400 font-bold ml-1">{pwdError}</span>
-                )}
-              </div>
-            )}
-          </div>
+                      setPwdError('');
+                    }}
+                    className="px-2 py-1 bg-white/15 hover:bg-white/25 text-white text-[9.5px] font-bold rounded cursor-pointer transition uppercase"
+                  >
+                    Annuler
+                  </button>
+                  {pwdError && (
+                    <span className="text-[10px] text-red-400 font-bold ml-1">{pwdError}</span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Sub-tabs switch: (employé, statistique) */}
@@ -448,6 +473,12 @@ function SettingsPane({
                     setEditRole(emp.role || 'Vendeur');
                     setEditStatus(emp.status || 'Actif');
                     setEditPassword(emp.password || '123');
+                    setEditPermissions({
+                      accessSettings: Boolean(emp.permissions?.accessSettings),
+                      allowResetApp: Boolean(emp.permissions?.allowResetApp),
+                      editInvoicesAndNotes: Boolean(emp.permissions?.editInvoicesAndNotes),
+                      viewInvoiceNotes: Boolean(emp.permissions?.viewInvoiceNotes)
+                    });
                     setShowPassword(false);
                     setConfirmDeleteEmployee(false);
                     setModalError('');
@@ -1264,8 +1295,9 @@ function SettingsPane({
                       <option value="Vendeur">Vendeur</option>
                       <option value="Livreur">Livreur</option>
                       <option value="Préparateur">Préparateur</option>
+                      <option value="Directeur">Directeur</option>
                       <option value="Manager & Gestion">Manager & Gestion</option>
-                      {!['Vendeur', 'Livreur', 'Préparateur', 'Manager & Gestion'].includes(editRole) && (
+                      {!['Vendeur', 'Livreur', 'Préparateur', 'Directeur', 'Manager & Gestion'].includes(editRole) && (
                         <option value={editRole}>{editRole}</option>
                       )}
                     </select>
@@ -1289,6 +1321,82 @@ function SettingsPane({
                   </div>
                 </div>
               </div>
+
+              {/* Page autorisée checklist */}
+              {(() => {
+                const allEditSelected = EMPLOYEE_PERMISSION_ITEMS.every((item) => Boolean(editPermissions[item.key]));
+                const toggleAllEditPermissions = () => {
+                  const nextValue = !allEditSelected;
+                  setEditPermissions({
+                    accessSettings: nextValue,
+                    allowResetApp: nextValue,
+                    editInvoicesAndNotes: nextValue,
+                    viewInvoiceNotes: nextValue
+                  });
+                };
+                const toggleOneEditPermission = (key: keyof EmployeePermissions) => {
+                  setEditPermissions((prev) => ({
+                    ...prev,
+                    [key]: !prev[key]
+                  }));
+                };
+
+                return (
+                  <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-950/40 p-3 space-y-2.5">
+                    <div className="flex items-center justify-between border-b border-zinc-200/80 dark:border-zinc-800 pb-2">
+                      <div className="flex items-center space-x-1.5">
+                        <CheckSquare className="w-3.5 h-3.5 text-[#171b34] dark:text-[#f8ef1d]" />
+                        <span className="text-[11px] font-black text-zinc-700 dark:text-zinc-200 uppercase tracking-wider">
+                          Page autorisée
+                        </span>
+                      </div>
+                      <label className="flex items-center space-x-1.5 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={allEditSelected}
+                          onChange={toggleAllEditPermissions}
+                          className="w-4 h-4 rounded-sm border-zinc-300 text-[#171b34] accent-[#171b34] cursor-pointer"
+                        />
+                        <span className="text-[10px] font-bold text-[#171b34] dark:text-[#f8ef1d] uppercase tracking-wider">
+                          Tout sélectionner
+                        </span>
+                      </label>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {EMPLOYEE_PERMISSION_ITEMS.map((item) => {
+                        const checked = Boolean(editPermissions[item.key]);
+                        return (
+                          <label
+                            key={item.key}
+                            className={`flex items-start space-x-2.5 p-2 rounded-lg border transition cursor-pointer select-none ${
+                              checked
+                                ? 'bg-white dark:bg-zinc-900 border-[#171b34]/30 dark:border-[#f8ef1d]/40 shadow-2xs'
+                                : 'bg-white/60 dark:bg-zinc-900/40 border-zinc-200/70 dark:border-zinc-800 hover:bg-white dark:hover:bg-zinc-900'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleOneEditPermission(item.key)}
+                              className="mt-0.5 w-4 h-4 rounded-sm border-zinc-300 text-[#171b34] accent-[#171b34] shrink-0 cursor-pointer"
+                            />
+                            <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 leading-snug">
+                              {item.label}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+
+                    {allEditSelected && (
+                      <p className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/40 rounded-lg px-2.5 py-1.5">
+                        👑 Toutes les autorisations sont activées : accès complet identique à l’admin PrinceEcom.
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Delete Confirmation or Action Buttons */}
               {confirmDeleteEmployee ? (
@@ -1729,19 +1837,76 @@ export default function App() {
     saveInvoices(updated);
   };
 
-  // Admin edit invoice handlers
+  // Resolve live permissions for the currently logged-in account
+  const currentEmployee = useMemo(() => {
+    if (currentRole === 'Employeur') return null;
+    return (
+      employees.find(
+        (emp) => emp.name.trim().toLowerCase() === currentUserName.trim().toLowerCase()
+      ) || null
+    );
+  }, [employees, currentRole, currentUserName]);
+
+  const canAccessSettings =
+    currentRole === 'Employeur' || Boolean(currentEmployee?.permissions?.accessSettings);
+  const canResetApp =
+    currentRole === 'Employeur' || Boolean(currentEmployee?.permissions?.allowResetApp);
+  const canEditInvoicesAndNotes =
+    currentRole === 'Employeur' || Boolean(currentEmployee?.permissions?.editInvoicesAndNotes);
+  const canViewInvoiceNotes =
+    currentRole === 'Employeur' || Boolean(currentEmployee?.permissions?.viewInvoiceNotes);
+  const isFullAdmin =
+    currentRole === 'Employeur' ||
+    (canAccessSettings && canResetApp && canEditInvoicesAndNotes && canViewInvoiceNotes);
+
+  useEffect(() => {
+    if (showSettings && !canAccessSettings) {
+      setShowSettings(false);
+    }
+  }, [showSettings, canAccessSettings]);
+
+  // Admin / authorized employee edit invoice handlers
   const handleOpenEditInvoice = (invoice: Invoice) => {
+    if (!canEditInvoicesAndNotes) return;
     setEditingInvoice(invoice);
     setIsEditOpen(true);
   };
 
   const handleConfirmEditInvoice = async (updatedInvoice: Invoice) => {
+    if (!canEditInvoicesAndNotes) return;
     const updated = invoices.map(inv => {
       if (inv.id === updatedInvoice.id) {
         return updatedInvoice;
       }
       return inv;
     });
+    setInvoices(updated);
+    localStorage.setItem('prince_ecom_invoices', JSON.stringify(updated));
+    await saveInvoiceToFirestore(updatedInvoice);
+  };
+
+  const handleUpdateInvoicePhoto = async (invoiceId: string, photoUrl: string) => {
+    const target = invoices.find(inv => inv.id === invoiceId);
+    if (!target) return;
+    const updatedInvoice: Invoice = {
+      ...target,
+      photoUrl: photoUrl || undefined
+    };
+    const updated = invoices.map(inv => (inv.id === invoiceId ? updatedInvoice : inv));
+    setInvoices(updated);
+    localStorage.setItem('prince_ecom_invoices', JSON.stringify(updated));
+    await saveInvoiceToFirestore(updatedInvoice);
+  };
+
+  const handleUpdateAdminNote = async (invoiceId: string, adminNote: string) => {
+    if (!canEditInvoicesAndNotes) return;
+    const target = invoices.find(inv => inv.id === invoiceId);
+    if (!target) return;
+    const updatedInvoice: Invoice = {
+      ...target,
+      adminNote: adminNote.trim() ? adminNote.trim() : undefined
+    };
+    const updated = invoices.map(inv => (inv.id === invoiceId ? updatedInvoice : inv));
     setInvoices(updated);
     localStorage.setItem('prince_ecom_invoices', JSON.stringify(updated));
     await saveInvoiceToFirestore(updatedInvoice);
@@ -1802,15 +1967,20 @@ export default function App() {
     }
   };
 
-  // Vendre / Paiement handler with prixVente and prixAchat
-  const handleVendreSubmit = (invoiceId: string, prixVente: number, prixAchat: number) => {
+  // Vendre / Paiement handler with prixVente and per-article prixAchat
+  const handleVendreSubmit = (invoiceId: string, prixVente: number, prixAchat: number, updatedItems?: OrderItem[]) => {
     const updated = invoices.map(inv => {
       if (inv.id === invoiceId) {
+        const itemsToSave = updatedItems || inv.items;
+        const computedAchat = updatedItems
+          ? updatedItems.reduce((sum, it) => sum + ((Number(it.purchasePrice) || 0) * Math.max(1, Number(it.qty) || 1)), 0)
+          : prixAchat;
         return {
           ...inv,
+          items: itemsToSave,
           status: 'Payé' as OrderStatus,
           totalEncaisse: prixVente,
-          prixAchat: prixAchat,
+          prixAchat: computedAchat,
           treatedBy: currentRole,
           treatedByName: currentUserName || currentRole
         };
@@ -1824,7 +1994,7 @@ export default function App() {
   // Filtered List computations
   // ----------------------------------------------------
   const matchMainFilters = (inv: Invoice): boolean => {
-    if (currentRole !== 'Employeur') return true;
+    if (!isFullAdmin) return true;
 
     // 1. Collaborator filter
     if (mainEmployeeFilter !== 'tous') {
@@ -1871,17 +2041,22 @@ export default function App() {
     return true;
   };
 
-  // First, filter by role visibility and always keep most recent invoice on top & oldest at the bottom
-  const visibleInvoices = useMemo(() => {
-    const base = currentRole === 'Employé'
-      ? invoices.filter(inv => inv.treatedByName === currentUserName)
-      : invoices;
-    return [...base].sort((a, b) => {
+  // All invoices sorted newest first (used in Settings statistics & backup when accessSettings is granted)
+  const allSortedInvoices = useMemo(() => {
+    return [...invoices].sort((a, b) => {
       const timeA = new Date(a.createdAt || '').getTime() || 0;
       const timeB = new Date(b.createdAt || '').getTime() || 0;
       return timeB - timeA;
     });
-  }, [invoices, currentRole, currentUserName]);
+  }, [invoices]);
+
+  // First, filter by role/full-admin visibility and always keep most recent invoice on top & oldest at the bottom
+  const visibleInvoices = useMemo(() => {
+    const base = !isFullAdmin
+      ? allSortedInvoices.filter(inv => inv.treatedByName === currentUserName)
+      : allSortedInvoices;
+    return base;
+  }, [allSortedInvoices, isFullAdmin, currentUserName]);
 
   const searchedInvoices = useMemo(() => {
     return fuzzySearchInvoices(visibleInvoices, searchQuery);
@@ -1895,7 +2070,7 @@ export default function App() {
   // Page 1 filtered list (most recent first, oldest at the bottom)
   const sortedPage1List = useMemo(() => {
     return preparationList.filter(matchMainFilters);
-  }, [preparationList, currentRole, mainEmployeeFilter, mainDurationFilter, mainStartDate, mainEndDate]);
+  }, [preparationList, isFullAdmin, mainEmployeeFilter, mainDurationFilter, mainStartDate, mainEndDate]);
 
   // Invoices currently under En livraison
   const livraisonList = useMemo(() => {
@@ -1905,7 +2080,7 @@ export default function App() {
   // Page 2 filtered list
   const filteredPage2List = useMemo(() => {
     return livraisonList.filter(matchMainFilters);
-  }, [livraisonList, currentRole, mainEmployeeFilter, mainDurationFilter, mainStartDate, mainEndDate]);
+  }, [livraisonList, isFullAdmin, mainEmployeeFilter, mainDurationFilter, mainStartDate, mainEndDate]);
 
   // Invoices currently under Livré
   const livreList = useMemo(() => {
@@ -1915,7 +2090,7 @@ export default function App() {
   // Page 3 filtered list
   const filteredPage3List = useMemo(() => {
     return livreList.filter(matchMainFilters);
-  }, [livreList, currentRole, mainEmployeeFilter, mainDurationFilter, mainStartDate, mainEndDate]);
+  }, [livreList, isFullAdmin, mainEmployeeFilter, mainDurationFilter, mainStartDate, mainEndDate]);
 
   // Invoices currently in Historique (Payé ou Annulé)
   const historiqueList = useMemo(() => {
@@ -1925,7 +2100,7 @@ export default function App() {
   // Page 4 filtered list
   const filteredPage4List = useMemo(() => {
     return historiqueList.filter(matchMainFilters);
-  }, [historiqueList, currentRole, mainEmployeeFilter, mainDurationFilter, mainStartDate, mainEndDate]);
+  }, [historiqueList, isFullAdmin, mainEmployeeFilter, mainDurationFilter, mainStartDate, mainEndDate]);
 
   const activeFilteredCount =
     activeTab === 'En préparation'
@@ -1987,8 +2162,8 @@ export default function App() {
                 <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </button>
 
-              {/* Main Settings button displayed ONLY to the Employer */}
-              {currentRole === 'Employeur' && (
+              {/* Main Settings button displayed to Employer or authorized employees */}
+              {canAccessSettings && (
                 <button
                   type="button"
                   id="btn-settings-toggle"
@@ -2007,7 +2182,7 @@ export default function App() {
               {/* Secure Logged Identity User Info Block */}
               <div className="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
                 <div className="flex items-center space-x-1 sm:space-x-1.5 bg-zinc-100 dark:bg-zinc-900/40 px-2 py-1.5 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl border border-zinc-200 dark:border-zinc-850">
-                  {currentRole === 'Employeur' ? (
+                  {isFullAdmin ? (
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                   ) : (
                     <User className="w-3.5 h-3.5 text-amber-600 shrink-0" />
@@ -2039,10 +2214,10 @@ export default function App() {
       {/* 2. Page Area Container */}
       <main className="w-full max-w-3xl mx-auto px-3 sm:px-4 mt-4 sm:mt-6 pb-24 space-y-6">
 
-        {showSettings && currentRole === 'Employeur' ? (
+        {showSettings && canAccessSettings ? (
           <SettingsPane
             employees={employees}
-            invoices={visibleInvoices}
+            invoices={allSortedInvoices}
             livreurs={livreurs}
             setIsCreateEmployeeOpen={setIsCreateEmployeeOpen}
             activeSettingsTab={activeSettingsTab}
@@ -2054,6 +2229,8 @@ export default function App() {
             onUpdateEmployee={handleUpdateEmployee}
             onDeleteEmployee={handleDeleteEmployee}
             onImportData={handleImportData}
+            canResetApp={canResetApp}
+            currentEmployeePassword={currentEmployee ? (currentEmployee.password || '123') : undefined}
           />
         ) : (
           <>
@@ -2080,8 +2257,8 @@ export default function App() {
             )}
           </div>
 
-          {/* Filters Bar from Statistics (Affiché uniquement pour le compte Employeur) */}
-          {currentRole === 'Employeur' && (
+          {/* Filters Bar from Statistics (Affiché uniquement pour le compte Employeur / accès complet) */}
+          {isFullAdmin && (
             <div className={`bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-2xs transition-all ${isMainFiltersExpanded ? 'p-4 space-y-3' : 'px-3 py-2'}`}>
               <button
                 type="button"
@@ -2233,7 +2410,11 @@ export default function App() {
                     invoice={invoice} 
                     onStatusChange={handleStatusChange}
                     currentRole={currentRole}
+                    canEditInvoicesAndNotes={canEditInvoicesAndNotes}
+                    canViewInvoiceNotes={canViewInvoiceNotes}
                     onEditInvoice={handleOpenEditInvoice}
+                    onUpdatePhoto={handleUpdateInvoicePhoto}
+                    onUpdateAdminNote={handleUpdateAdminNote}
                   />
                 ))}
               </div>
@@ -2267,7 +2448,11 @@ export default function App() {
                     invoice={invoice} 
                     onStatusChange={handleStatusChange}
                     currentRole={currentRole}
+                    canEditInvoicesAndNotes={canEditInvoicesAndNotes}
+                    canViewInvoiceNotes={canViewInvoiceNotes}
                     onEditInvoice={handleOpenEditInvoice}
+                    onUpdatePhoto={handleUpdateInvoicePhoto}
+                    onUpdateAdminNote={handleUpdateAdminNote}
                   />
                 ))}
               </div>
@@ -2287,7 +2472,7 @@ export default function App() {
                 </span>
               </div>
               
-              {currentRole === 'Employeur' && mainEmployeeFilter !== 'tous' && (
+              {isFullAdmin && mainEmployeeFilter !== 'tous' && (
                 <p className="text-xs text-zinc-400">Traité par : <span className="font-bold">{mainEmployeeFilter}</span></p>
               )}
             </div>
@@ -2305,8 +2490,12 @@ export default function App() {
                     invoice={invoice} 
                     onStatusChange={handleStatusChange}
                     currentRole={currentRole}
+                    canEditInvoicesAndNotes={canEditInvoicesAndNotes}
+                    canViewInvoiceNotes={canViewInvoiceNotes}
                     isPayPage={true}
                     onEditInvoice={handleOpenEditInvoice}
+                    onUpdatePhoto={handleUpdateInvoicePhoto}
+                    onUpdateAdminNote={handleUpdateAdminNote}
                   />
                 ))}
               </div>
@@ -2326,7 +2515,7 @@ export default function App() {
                 </span>
               </div>
               
-              {currentRole === 'Employeur' && mainEmployeeFilter !== 'tous' && (
+              {isFullAdmin && mainEmployeeFilter !== 'tous' && (
                 <p className="text-xs text-zinc-400">Traité par : <span className="font-bold">{mainEmployeeFilter}</span></p>
               )}
             </div>
@@ -2337,7 +2526,7 @@ export default function App() {
                 <div className="flex items-center space-x-2.5">
                   <TrendingUp className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                   <div>
-                    <p className="text-xs text-zinc-500 font-semibold uppercase tracking-wider">Chiffre d'Affaires Réglé ({currentRole === 'Employeur' && mainEmployeeFilter !== 'tous' ? `Filtre ${mainEmployeeFilter}` : 'Général'})</p>
+                    <p className="text-xs text-zinc-500 font-semibold uppercase tracking-wider">Bénéfice Réglé ({isFullAdmin && mainEmployeeFilter !== 'tous' ? `Filtre ${mainEmployeeFilter}` : 'Général'})</p>
                     <p className="text-xs text-zinc-400">Calculé en Dinar Algérien (DZD/DA)</p>
                   </div>
                 </div>
@@ -2345,9 +2534,11 @@ export default function App() {
                   <p className="text-2xl font-black font-mono text-emerald-600 dark:text-emerald-450">
                     {formatDZD(filteredPage4List.reduce((acc, curr) => {
                       if (curr.status !== 'Payé') return acc;
-                      const itemsTotal = curr.items.reduce((s, it) => s + (it.price * it.qty), 0);
+                      const itemsTotal = (curr.items || []).reduce((s, it) => s + ((Number(it.price) || 0) * (Number(it.qty) || 1)), 0);
                       const computedTotal = Math.max(0, itemsTotal - (curr.discount || 0));
-                      return acc + (curr.totalEncaisse ?? computedTotal);
+                      const vente = curr.totalEncaisse ?? computedTotal;
+                      const achat = Number(curr.prixAchat) || 0;
+                      return acc + (vente - achat);
                     }, 0))}
                   </p>
                 </div>
@@ -2367,8 +2558,12 @@ export default function App() {
                     invoice={invoice} 
                     onStatusChange={handleStatusChange}
                     currentRole={currentRole}
+                    canEditInvoicesAndNotes={canEditInvoicesAndNotes}
+                    canViewInvoiceNotes={canViewInvoiceNotes}
                     isPayPage={true}
                     onEditInvoice={handleOpenEditInvoice}
+                    onUpdatePhoto={handleUpdateInvoicePhoto}
+                    onUpdateAdminNote={handleUpdateAdminNote}
                   />
                 ))}
               </div>
@@ -2477,7 +2672,7 @@ export default function App() {
                 </span>
               )}
             </div>
-            <span className="text-[10px] tracking-tight">En préparation</span>
+            <span className="text-[10px] tracking-tight">Préparation</span>
             {activeTab === 'En préparation' && !showSettings && (
               <span className="absolute bottom-0 w-8 h-0.75 bg-amber-550 rounded-full" />
             )}

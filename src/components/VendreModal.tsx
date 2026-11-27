@@ -4,8 +4,8 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { X, DollarSign, Info, Tag, TrendingUp } from 'lucide-react';
-import { Invoice } from '../types';
+import { X, DollarSign, Info, Tag, TrendingUp, Package } from 'lucide-react';
+import { Invoice, OrderItem } from '../types';
 import { formatDZD } from '../utils';
 
 interface VendreModalProps {
@@ -13,7 +13,7 @@ interface VendreModalProps {
   onClose: () => void;
   preparationInvoices?: Invoice[];
   targetInvoice?: Invoice | null;
-  onSubmit: (invoiceId: string, prixVente: number, prixAchat: number) => void;
+  onSubmit: (invoiceId: string, prixVente: number, prixAchat: number, updatedItems?: OrderItem[]) => void;
 }
 
 export default function VendreModal({ 
@@ -25,22 +25,41 @@ export default function VendreModal({
 }: VendreModalProps) {
   const [selectedInvoiceId, setSelectedInvoiceId] = useState('');
   const [prixVente, setPrixVente] = useState<number | string>(0);
-  const [prixAchat, setPrixAchat] = useState<number | string>(0);
+  const [itemPurchasePrices, setItemPurchasePrices] = useState<Record<string, number | string>>({});
+
+  const initFromInvoice = (inv: Invoice | null) => {
+    if (!inv) {
+      setSelectedInvoiceId('');
+      setPrixVente(0);
+      setItemPurchasePrices({});
+      return;
+    }
+
+    setSelectedInvoiceId(inv.id);
+    const itemsTotal = inv.items.reduce((sum, item) => sum + (item.price * item.qty), 0);
+    const total = Math.max(0, itemsTotal - (inv.discount || 0));
+    setPrixVente(inv.totalEncaisse ?? total);
+
+    const hasAnyItemPurchase = inv.items.some((it) => typeof it.purchasePrice === 'number');
+    const pricesMap: Record<string, number | string> = {};
+    inv.items.forEach((it, idx) => {
+      const key = it.id || String(idx);
+      if (typeof it.purchasePrice === 'number') {
+        pricesMap[key] = it.purchasePrice;
+      } else if (!hasAnyItemPurchase && inv.items.length === 1 && typeof inv.prixAchat === 'number' && inv.prixAchat > 0) {
+        const unitVal = inv.prixAchat / Math.max(1, Number(it.qty) || 1);
+        pricesMap[key] = Number.isInteger(unitVal) ? unitVal : Number(unitVal.toFixed(2));
+      } else {
+        pricesMap[key] = '';
+      }
+    });
+    setItemPurchasePrices(pricesMap);
+  };
 
   useEffect(() => {
     if (isOpen) {
       const inv = targetInvoice || (preparationInvoices.length > 0 ? preparationInvoices[0] : null);
-      if (inv) {
-        setSelectedInvoiceId(inv.id);
-        const itemsTotal = inv.items.reduce((sum, item) => sum + (item.price * item.qty), 0);
-        const total = Math.max(0, itemsTotal - (inv.discount || 0));
-        setPrixVente(inv.totalEncaisse ?? total);
-        setPrixAchat(inv.prixAchat ?? 0);
-      } else {
-        setSelectedInvoiceId('');
-        setPrixVente(0);
-        setPrixAchat(0);
-      }
+      initFromInvoice(inv);
     }
   }, [isOpen, targetInvoice, preparationInvoices]);
 
@@ -49,32 +68,54 @@ export default function VendreModal({
   const activeInvoice = targetInvoice || preparationInvoices.find(inv => inv.id === selectedInvoiceId);
 
   const handleSelectInvoice = (id: string) => {
-    setSelectedInvoiceId(id);
-    const inv = preparationInvoices.find(i => i.id === id);
-    if (inv) {
-      const itemsTotal = inv.items.reduce((sum, item) => sum + (item.price * item.qty), 0);
-      const total = Math.max(0, itemsTotal - (inv.discount || 0));
-      setPrixVente(inv.totalEncaisse ?? total);
-      setPrixAchat(inv.prixAchat ?? 0);
-    }
+    const inv = preparationInvoices.find(i => i.id === id) || null;
+    initFromInvoice(inv);
   };
+
+  const handleItemPurchaseChange = (key: string, value: string) => {
+    setItemPurchasePrices((prev) => ({
+      ...prev,
+      [key]: value === '' ? '' : Math.max(0, Number(value))
+    }));
+  };
+
+  const totalPrixAchat = activeInvoice
+    ? activeInvoice.items.reduce((sum, item, idx) => {
+        const key = item.id || String(idx);
+        const unitPurchase = Math.max(0, Number(itemPurchasePrices[key]) || 0);
+        const qty = Math.max(1, Number(item.qty) || 1);
+        return sum + unitPurchase * qty;
+      }, 0)
+    : 0;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const effectiveInvoiceId = targetInvoice ? targetInvoice.id : selectedInvoiceId;
-    if (!effectiveInvoiceId) {
+    if (!effectiveInvoiceId || !activeInvoice) {
       alert('Veuillez sélectionner une facture.');
       return;
     }
-    const finalVente = Math.max(0, Number(prixVente) || 0);
-    const finalAchat = Math.max(0, Number(prixAchat) || 0);
 
-    onSubmit(effectiveInvoiceId, finalVente, finalAchat);
+    const finalVente = Math.max(0, Number(prixVente) || 0);
+    const updatedItems: OrderItem[] = activeInvoice.items.map((item, idx) => {
+      const key = item.id || String(idx);
+      const unitPurchase = Math.max(0, Number(itemPurchasePrices[key]) || 0);
+      return {
+        ...item,
+        purchasePrice: unitPurchase
+      };
+    });
+    const finalAchat = updatedItems.reduce(
+      (sum, item) => sum + (Math.max(0, Number(item.purchasePrice) || 0) * Math.max(1, Number(item.qty) || 1)),
+      0
+    );
+
+    onSubmit(effectiveInvoiceId, finalVente, finalAchat, updatedItems);
     onClose();
   };
 
   const venteNum = Math.max(0, Number(prixVente) || 0);
-  const achatNum = Math.max(0, Number(prixAchat) || 0);
+  const achatNum = Math.max(0, totalPrixAchat);
   const benefice = venteNum - achatNum;
 
   return (
@@ -99,7 +140,7 @@ export default function VendreModal({
                 Paiement • Statut Payé
               </h2>
               <p className="text-xs text-zinc-500">
-                Définir le prix d'achat et le prix de vente
+                Définir le prix d'achat par article vendu et le prix de vente
               </p>
             </div>
           </div>
@@ -163,68 +204,116 @@ export default function VendreModal({
                 </div>
               )}
 
-              {/* TWO REQUIRED AMOUNTS: Prix d'achat & Prix de vente */}
-              <div className="space-y-4 p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950/40 border border-zinc-150 dark:border-zinc-800/80 animate-fadeIn">
-                
-                {/* 1. Prix d'achat */}
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1 flex items-center justify-between">
-                    <span className="flex items-center gap-1.5">
-                      <Tag className="w-3.5 h-3.5 text-blue-500" />
-                      <span>Prix d'achat (DA) *</span>
-                    </span>
-                    <span className="text-[10px] text-zinc-400 lowercase font-normal">coût des articles</span>
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="number"
-                      min={0}
-                      required
-                      placeholder="0"
-                      value={prixAchat}
-                      onChange={(e) => setPrixAchat(e.target.value === '' ? '' : Math.max(0, Number(e.target.value)))}
-                      className="w-full pl-4 pr-16 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-bold font-mono text-base text-right focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
-                    />
-                    <span className="absolute right-3.5 top-3 text-[11px] font-extrabold text-zinc-400">DZD (DA)</span>
-                  </div>
-                  <p className="text-[10px] text-zinc-400 mt-1">Montant déboursé pour l'achat de ces articles.</p>
-                </div>
+              {/* TWO REQUIRED AMOUNTS: Prix d'achat par article & Prix de vente */}
+              {activeInvoice && (
+                <div className="space-y-4 p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950/40 border border-zinc-150 dark:border-zinc-800/80 animate-fadeIn">
+                  
+                  {/* 1. Prix d'achat par article vendu */}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider flex items-center gap-1.5">
+                        <Tag className="w-3.5 h-3.5 text-blue-500" />
+                        <span>Prix d'achat par article vendu *</span>
+                      </label>
+                      <span className="text-[11px] font-black font-mono text-blue-600 dark:text-blue-400">
+                        Total : {formatDZD(totalPrixAchat)}
+                      </span>
+                    </div>
 
-                {/* 2. Prix de vente */}
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1 flex items-center justify-between">
-                    <span className="flex items-center gap-1.5">
-                      <DollarSign className="w-3.5 h-3.5 text-emerald-500" />
-                      <span>Prix de vente (DA) *</span>
-                    </span>
-                    <span className="text-[10px] text-zinc-400 lowercase font-normal">total encaissé</span>
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="number"
-                      min={0}
-                      required
-                      placeholder="0"
-                      value={prixVente}
-                      onChange={(e) => setPrixVente(e.target.value === '' ? '' : Math.max(0, Number(e.target.value)))}
-                      className="w-full pl-4 pr-16 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-bold font-mono text-base text-right focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition"
-                    />
-                    <span className="absolute right-3.5 top-3 text-[11px] font-extrabold text-zinc-400">DZD (DA)</span>
-                  </div>
-                  <p className="text-[10px] text-zinc-400 mt-1">Montant total reçu pour la vente.</p>
-                </div>
+                    <div className="space-y-2">
+                      {activeInvoice.items.map((item, idx) => {
+                        const key = item.id || String(idx);
+                        const qty = Math.max(1, Number(item.qty) || 1);
+                        const rawVal = itemPurchasePrices[key] ?? '';
+                        const unitPurchase = Math.max(0, Number(rawVal) || 0);
+                        const itemSubtotalPurchase = unitPurchase * qty;
+                        return (
+                          <div
+                            key={key}
+                            className="p-2.5 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <Package className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                                <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200 truncate">
+                                  {item.name}
+                                </span>
+                              </div>
+                              <span className="text-[10px] font-mono font-bold text-zinc-500 shrink-0">
+                                {qty} x Vente: {formatDZD(item.price)}
+                              </span>
+                            </div>
 
-                {/* Live Marge / Bénéfice Summary */}
-                <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-1.5 text-zinc-500">
-                    <TrendingUp className="w-3.5 h-3.5" />
-                    <span>Bénéfice estimé :</span>
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="relative flex-1">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step="any"
+                                  placeholder="Prix d'achat unitaire (0)"
+                                  value={rawVal}
+                                  onChange={(e) => handleItemPurchaseChange(key, e.target.value)}
+                                  className="w-full pl-3 pr-14 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 font-bold font-mono text-xs text-right focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
+                                />
+                                <span className="absolute right-2.5 top-1.5 text-[10px] font-bold text-zinc-400">
+                                  DA / u
+                                </span>
+                              </div>
+                              <span className="text-[11px] font-mono font-bold text-blue-600 dark:text-blue-400 shrink-0 min-w-[85px] text-right">
+                                {formatDZD(itemSubtotalPurchase)}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {activeInvoice.items.length > 1 &&
+                      typeof activeInvoice.prixAchat === 'number' &&
+                      activeInvoice.prixAchat > 0 &&
+                      activeInvoice.items.every((it) => typeof it.purchasePrice !== 'number') && (
+                        <p className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">
+                          Ancien total d'achat enregistré : {formatDZD(activeInvoice.prixAchat)} — veuillez répartir par article.
+                        </p>
+                    )}
                   </div>
-                  <span className={`font-black font-mono text-sm ${benefice >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>
-                    {formatDZD(benefice)}
-                  </span>
+
+                  {/* 2. Prix de vente */}
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1 flex items-center justify-between">
+                      <span className="flex items-center gap-1.5">
+                        <DollarSign className="w-3.5 h-3.5 text-emerald-500" />
+                        <span>Prix de vente (DA) *</span>
+                      </span>
+                      <span className="text-[10px] text-zinc-400 lowercase font-normal">total encaissé</span>
+                    </label>
+                    <div className="relative">
+                      <input
+                        type="number"
+                        min={0}
+                        required
+                        placeholder="0"
+                        value={prixVente}
+                        onChange={(e) => setPrixVente(e.target.value === '' ? '' : Math.max(0, Number(e.target.value)))}
+                        className="w-full pl-4 pr-16 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-bold font-mono text-base text-right focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition"
+                      />
+                      <span className="absolute right-3.5 top-3 text-[11px] font-extrabold text-zinc-400">DZD (DA)</span>
+                    </div>
+                    <p className="text-[10px] text-zinc-400 mt-1">Montant total reçu pour la vente.</p>
+                  </div>
+
+                  {/* Live Marge / Bénéfice Summary */}
+                  <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs">
+                    <div className="flex items-center gap-1.5 text-zinc-500">
+                      <TrendingUp className="w-3.5 h-3.5" />
+                      <span>Bénéfice estimé :</span>
+                    </div>
+                    <span className={`font-black font-mono text-sm ${benefice >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>
+                      {formatDZD(benefice)}
+                    </span>
+                  </div>
                 </div>
-              </div>
+              )}
             </>
           )}
 
