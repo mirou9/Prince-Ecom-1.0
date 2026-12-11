@@ -2126,10 +2126,10 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-[100dvh] overflow-x-clip bg-zinc-50 dark:bg-zinc-950 pt-[calc(3rem+env(safe-area-inset-top))] sm:pt-[calc(4.75rem+env(safe-area-inset-top))] pb-28 text-zinc-900 dark:text-zinc-100 font-sans transition-colors duration-200">
+    <div className="min-h-[100dvh] overflow-x-clip bg-zinc-50 dark:bg-zinc-950 pt-[calc(3.75rem+env(safe-area-inset-top))] sm:pt-[calc(4.75rem+env(safe-area-inset-top))] pb-28 text-zinc-900 dark:text-zinc-100 font-sans transition-colors duration-200">
       
       {/* 1. Main Header with Role Selection Controls */}
-      <header className="fixed top-0 left-0 right-0 pt-[env(safe-area-inset-top)] bg-white/95 dark:bg-zinc-900/95 border-b border-zinc-200 dark:border-zinc-800/80 z-40 transition-all duration-150 shadow-xs">
+      <header className="fixed top-0 left-0 right-0 pt-[calc(env(safe-area-inset-top)+0.75rem)] sm:pt-[env(safe-area-inset-top)] bg-white/95 dark:bg-zinc-900/95 border-b border-zinc-200 dark:border-zinc-800/80 z-40 transition-all duration-150 shadow-xs">
         <div className="w-full max-w-3xl lg:max-w-4xl mx-auto px-3 sm:px-6 py-1.5 sm:py-2.5">
           <div className="flex flex-row justify-between items-center gap-1.5 sm:gap-3">
             
