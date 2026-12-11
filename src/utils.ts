@@ -5,38 +5,59 @@
 
 import { Invoice } from './types';
 
+const normalizeSearchText = (value: string): string => {
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+};
+
+export interface SearchInvoicesOptions {
+  includeAdminNote?: boolean;
+}
+
 /**
- * Perform a fuzzy-like case-insensitive search across client information,
- * invoice number, phone number, address, and item list of invoices.
+ * Perform a multi-term, accent- and case-insensitive search across client info,
+ * address, items, delivery notes, admin notes (when authorized), invoice number,
+ * driver, and handler.
  */
-export function fuzzySearchInvoices(invoices: Invoice[], query: string): Invoice[] {
-  if (!query.trim()) return invoices;
-  
-  const normalizedQuery = query.toLowerCase().trim();
-  
+export function fuzzySearchInvoices(
+  invoices: Invoice[],
+  query: string,
+  options: SearchInvoicesOptions = {}
+): Invoice[] {
+  const normalizedQuery = normalizeSearchText(query);
+  if (!normalizedQuery) return invoices;
+
+  const terms = normalizedQuery.split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return invoices;
+
+  const includeAdminNote = options.includeAdminNote ?? false;
+
   return invoices.filter(invoice => {
-    // Check invoice number
-    if (invoice.invoiceNumber.toLowerCase().includes(normalizedQuery)) return true;
-    
-    // Check client details
-    if (invoice.clientName.toLowerCase().includes(normalizedQuery)) return true;
-    if (invoice.clientPhone.toLowerCase().includes(normalizedQuery)) return true;
-    if (invoice.clientAddress.toLowerCase().includes(normalizedQuery)) return true;
-    
-    // Check items
-    const hasMatchingItem = invoice.items.some(item => 
-      item.name.toLowerCase().includes(normalizedQuery)
-    );
-    if (hasMatchingItem) return true;
-    
-    // Check livreur label
-    if (invoice.livreur && invoice.livreur.toLowerCase().includes(normalizedQuery)) return true;
-    
-    // Check treated by employee/employer name or role
-    if (invoice.treatedByName && invoice.treatedByName.toLowerCase().includes(normalizedQuery)) return true;
-    if (invoice.treatedBy.toLowerCase().includes(normalizedQuery)) return true;
-    
-    return false;
+    const itemTokens = (invoice.items || [])
+      .map(item => `${item.name || ''} ${item.qty ?? ''} ${item.price ?? ''}`)
+      .join(' ');
+    const compactPhone = (invoice.clientPhone || '').replace(/\s+/g, '');
+
+    const combinedFields = [
+      invoice.invoiceNumber || '',
+      invoice.clientName || '',
+      invoice.clientPhone || '',
+      compactPhone,
+      invoice.clientAddress || '',
+      itemTokens,
+      invoice.livreur || '',
+      invoice.deliveryNote || '',
+      includeAdminNote ? (invoice.adminNote || '') : '',
+      invoice.treatedByName || '',
+      invoice.treatedBy || '',
+      invoice.status || ''
+    ].join(' ');
+
+    const normalizedTarget = normalizeSearchText(combinedFields);
+    return terms.every(term => normalizedTarget.includes(term));
   });
 }
 

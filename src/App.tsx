@@ -2059,8 +2059,10 @@ export default function App() {
   }, [allSortedInvoices, isFullAdmin, currentUserName]);
 
   const searchedInvoices = useMemo(() => {
-    return fuzzySearchInvoices(visibleInvoices, searchQuery);
-  }, [visibleInvoices, searchQuery]);
+    return fuzzySearchInvoices(visibleInvoices, searchQuery, {
+      includeAdminNote: canViewInvoiceNotes
+    });
+  }, [visibleInvoices, searchQuery, canViewInvoiceNotes]);
 
   // Invoices currently under En préparation (recent first)
   const preparationList = useMemo(() => {
@@ -2242,7 +2244,7 @@ export default function App() {
             <Search className="absolute left-3 top-2.5 w-3.5 h-3.5 text-zinc-400" />
             <input
               type="text"
-              placeholder="Rechercher (Ex: Sofiane, Karim, Mohamed, PE-2026, Article...)"
+              placeholder="Rechercher (Client, Adresse, Article, Note, PE-2026...)"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-8.5 pr-4 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500/10 focus:border-amber-550/60 transition"
