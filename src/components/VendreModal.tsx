@@ -127,7 +127,7 @@ export default function VendreModal({
       />
 
       {/* Container */}
-      <div className="relative w-full max-w-lg bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-100 dark:border-zinc-800 flex flex-col z-10 max-h-[92vh] overflow-hidden">
+      <div className="relative w-full max-w-lg bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-100 dark:border-zinc-800 flex flex-col z-10 max-h-[90dvh] overflow-hidden">
         
         {/* Header */}
         <div className="p-5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between shrink-0">
@@ -154,7 +154,7 @@ export default function VendreModal({
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto">
+        <form onSubmit={handleSubmit} className="p-6 space-y-4 min-h-0 flex-1 overflow-y-auto overscroll-y-contain touch-pan-y">
           {!targetInvoice && preparationInvoices.length === 0 ? (
             <div className="text-center py-8 px-4 bg-zinc-50 dark:bg-zinc-950/40 rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800">
               <Info className="w-8 h-8 text-zinc-400 mx-auto mb-2" />

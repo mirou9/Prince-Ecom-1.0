@@ -25,7 +25,7 @@ export default function PhotoModal({ isOpen, onClose, photoUrl, title = 'Photo d
       />
       
       {/* Modal Dialog */}
-      <div className="relative w-full max-w-xl bg-zinc-950 rounded-2xl shadow-2xl border border-zinc-800 overflow-hidden flex flex-col max-h-[92vh] z-10">
+      <div className="relative w-full max-w-xl bg-zinc-950 rounded-2xl shadow-2xl border border-zinc-800 overflow-hidden flex flex-col max-h-[90dvh] z-10">
         {/* Header */}
         <div className="px-4 py-3 bg-zinc-900 border-b border-zinc-800 flex items-center justify-between">
           <div className="flex items-center space-x-2">
@@ -57,11 +57,11 @@ export default function PhotoModal({ isOpen, onClose, photoUrl, title = 'Photo d
         </div>
 
         {/* Image Content Container */}
-        <div className="p-3 overflow-auto flex items-center justify-center bg-zinc-950/90 max-h-[calc(92vh-60px)]">
+        <div className="p-3 overflow-auto overscroll-contain touch-pan-x touch-pan-y flex items-center justify-center bg-zinc-950/90 max-h-[calc(90dvh-60px)]">
           <img 
             src={photoUrl} 
             alt="Facture / Bon" 
-            className="w-auto h-auto max-w-full max-h-[75vh] object-contain rounded-lg shadow-lg border border-zinc-850"
+            className="w-auto h-auto max-w-full max-h-[75dvh] object-contain rounded-lg shadow-lg border border-zinc-850"
           />
         </div>
       </div>

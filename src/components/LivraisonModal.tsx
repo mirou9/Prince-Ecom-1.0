@@ -77,7 +77,7 @@ export default function LivraisonModal({
       />
 
       {/* Container */}
-      <div className="relative w-full max-w-lg bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-100 dark:border-zinc-800 flex flex-col z-10">
+      <div className="relative w-full max-w-lg max-h-[90dvh] overflow-y-auto overscroll-y-contain touch-pan-y bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-100 dark:border-zinc-800 flex flex-col z-10">
         
         {/* Header */}
         <div className="p-5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">

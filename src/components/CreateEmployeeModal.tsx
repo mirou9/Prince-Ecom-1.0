@@ -89,15 +89,14 @@ export default function CreateEmployeeModal({ isOpen, onClose, onSubmit }: Creat
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop overlay with blur */}
       <div 
         className="fixed inset-0 bg-zinc-950/40 backdrop-blur-xs transition-opacity" 
         onClick={onClose} 
       />
 
-      <div className="flex min-h-[100dvh] items-center justify-center p-4">
-        <div className="relative w-full max-w-md max-h-[90dvh] overflow-y-auto transform rounded-2xl bg-white p-6 shadow-2xl transition-all border border-zinc-150 animate-scaleIn">
+      <div className="relative z-10 w-full max-w-md max-h-[90dvh] overflow-y-auto overscroll-y-contain touch-pan-y rounded-2xl bg-white p-6 shadow-2xl transition-all border border-zinc-150 animate-scaleIn">
           
           {/* Header Row */}
           <div className="flex items-center justify-between border-b border-zinc-100 pb-3 mb-4">
@@ -309,7 +308,6 @@ export default function CreateEmployeeModal({ isOpen, onClose, onSubmit }: Creat
           </form>
 
         </div>
-      </div>
     </div>
   );
 }

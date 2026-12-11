@@ -1112,7 +1112,7 @@ function SettingsPane({
         {notes.length === 0 ? (
           <p className="text-[11px] text-zinc-400 italic">Aucune note enregistrée pour le moment.</p>
         ) : (
-          <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+          <div className="space-y-2 max-h-60 overflow-y-auto overscroll-y-contain touch-pan-y pr-1">
             {[...notes]
               .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
               .map((note) => {
@@ -1157,7 +1157,7 @@ function SettingsPane({
 
       {/* Pop-up de modification des informations de l'employé */}
       {selectedEmployee && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
           {/* Backdrop */}
           <div 
             className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
@@ -1168,7 +1168,7 @@ function SettingsPane({
           />
           
           {/* Container */}
-          <div className="relative w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-200 dark:border-zinc-800 flex flex-col animate-fadeIn text-zinc-950 dark:text-zinc-50">
+          <div className="relative z-10 w-full max-w-md max-h-[90dvh] overflow-y-auto overscroll-y-contain touch-pan-y bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-200 dark:border-zinc-800 flex flex-col animate-fadeIn text-zinc-950 dark:text-zinc-50">
             {/* Header */}
             <div className="p-4 border-b border-zinc-150 dark:border-zinc-800 flex items-center justify-between bg-zinc-50 dark:bg-zinc-900 sticky top-0 z-10">
               <div className="flex items-center space-x-2.5">
@@ -1488,10 +1488,12 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-zinc-950 flex flex-col items-center justify-center p-4 relative overflow-hidden font-sans">
+    <div className="min-h-[100dvh] bg-zinc-950 flex flex-col items-center justify-center p-4 relative overflow-x-clip overflow-y-auto font-sans">
       {/* Subtle background glow */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-1/4 left-1/3 w-80 h-80 bg-indigo-500/5 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute bottom-1/4 left-1/3 w-80 h-80 bg-indigo-500/5 rounded-full blur-3xl pointer-events-none" />
+      </div>
 
       <div className="w-full max-w-sm relative z-10">
         
@@ -2124,10 +2126,10 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-[100dvh] bg-zinc-50 dark:bg-zinc-950 pb-28 text-zinc-900 dark:text-zinc-100 font-sans transition-colors duration-200">
+    <div className="min-h-[100dvh] overflow-x-clip bg-zinc-50 dark:bg-zinc-950 pb-28 text-zinc-900 dark:text-zinc-100 font-sans transition-colors duration-200">
       
       {/* 1. Main Header with Role Selection Controls */}
-      <header className="sticky top-0 bg-white/95 dark:bg-zinc-900/95 border-b border-zinc-200 dark:border-zinc-800/80 z-40 transition-all duration-150 shadow-xs transform-gpu">
+      <header className="sticky top-0 bg-white/95 dark:bg-zinc-900/95 border-b border-zinc-200 dark:border-zinc-800/80 z-40 transition-all duration-150 shadow-xs">
         <div className="w-full max-w-3xl lg:max-w-4xl mx-auto px-3 sm:px-6 py-1.5 sm:py-2.5">
           <div className="flex flex-row justify-between items-center gap-1.5 sm:gap-3">
             
@@ -2580,7 +2582,7 @@ export default function App() {
       
       {/* Page 1 (En préparation): Bottom-right FAB button */}
       {activeTab === 'En préparation' && !showSettings && (
-        <div className="fixed bottom-24 right-6 z-30 transform-gpu">
+        <div className="fixed bottom-24 right-6 z-30">
           <button
             type="button"
             id="fab-create-invoice"
@@ -2596,7 +2598,7 @@ export default function App() {
       {/* Page 2 (En livraison): Bottom-right FAB button */}
       {/* ROLE RESTRICTION: This button gives option to initiate Delivery or Direct Sale. */}
       {activeTab === 'En livraison' && !showSettings && (
-        <div className="fixed bottom-24 right-6 z-30 flex flex-col items-end space-y-3 transform-gpu">
+        <div className="fixed bottom-24 right-6 z-30 flex flex-col items-end space-y-3">
           
           {/* Expandable sub-buttons overlay */}
           {showPage2SubMenu && (
@@ -2648,7 +2650,7 @@ export default function App() {
 
 
       {/* ----------------- 4. PINNED BOTTOM NAVIGATION BAR ----------------- */}
-      <nav className="fixed bottom-0 left-0 right-0 h-20 pb-[env(safe-area-inset-bottom)] bg-white/95 dark:bg-zinc-900/95 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-around px-4 z-40 shadow-xl transform-gpu transition-all duration-200">
+      <nav className="fixed bottom-0 left-0 right-0 h-20 pb-[env(safe-area-inset-bottom)] bg-white/95 dark:bg-zinc-900/95 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-around px-4 z-40 shadow-xl transition-all duration-200">
         <div className="w-full max-w-lg mx-auto flex justify-between items-center">
           
           {/* Tab 1: En préparation */}

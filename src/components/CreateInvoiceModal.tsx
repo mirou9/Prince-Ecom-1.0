@@ -122,7 +122,7 @@ export default function CreateInvoiceModal({ isOpen, onClose, onSubmit, currentR
       />
       
       {/* Container */}
-      <div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-100 dark:border-zinc-800 flex flex-col">
+      <div className="relative z-10 w-full max-w-2xl max-h-[90dvh] overflow-y-auto overscroll-y-contain touch-pan-y bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-100 dark:border-zinc-800 flex flex-col">
         {/* Header */}
         <div className="p-5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between sticky top-0 bg-white dark:bg-zinc-900 z-10">
           <div className="flex items-center space-x-3">
